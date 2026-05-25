@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
+import 'package:go_router/go_router.dart'; // CORRECCIÓN: import GoRouter
 
-// ── Paleta ──────────────────────────────────────────────
+// ── Paleta de colores ──────────────────────────────────────────────
 const Color kPrimary = Color(0xFF1DB89A);
 const Color kPrimaryLight = Color(0xFFE8F8F5);
 const Color kTextDark = Color(0xFF1A1A2E);
@@ -9,7 +10,6 @@ const Color kTextMuted = Color(0xFF6B7280);
 const Color kButtonSecondary = Color(0xFFF3F4F6);
 
 // ── Widget principal ────────────────────────────────────
-// CORRECCIÓN 1: snake_case → PascalCase
 class LoginContent extends StatelessWidget {
   const LoginContent({super.key});
 
@@ -17,45 +17,31 @@ class LoginContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
 
-    // CORRECCIÓN 10: Scaffold + scroll en vez de solo SafeArea + Column
     return Scaffold(
       backgroundColor: Colors.white,
       body: Column(
         children: [
-          // ── CORRECCIÓN 2: Hero con fondo verde (antes era solo Image.asset sin fondo)
           _HeroSection(height: size.height * 0.42),
-
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // CORRECCIÓN 3: Logo pequeño + "Jaku 2.0" (antes solo era la imagen suelta)
                   const _AppBadge(),
                   const SizedBox(height: 16),
-
-                  // CORRECCIÓN 4: "ritmo!" en verde con RichText (antes era texto plano sin color)
                   const _Headline(),
                   const SizedBox(height: 12),
-
-                  // CORRECCIÓN 5: typo "Conbductores" → "Conductores"
                   const Text(
-                    'La forma más rápida y segura de llegar a tu destino. '
+                    'La forma más rápida y segura de llegar a tu destino.... '
                     'Conductores verificados y precios justos.',
                     style: TextStyle(fontSize: 18, color: Color.fromARGB(255, 0, 0, 0), height: 1.55),
                   ),
                   const SizedBox(height: 28),
-
-                  // CORRECCIÓN 6 y 7: ancho completo + texto blanco
                   const _PhoneButton(),
                   const SizedBox(height: 12),
-
-                  // CORRECCIÓN 8: color correcto + ícono G
                   const _GoogleButton(),
                   const SizedBox(height: 24),
-
-                  // CORRECCIÓN 9: footer legal que faltaba
                   const _LegalFooter(),
                   const SizedBox(height: 16),
                 ],
@@ -69,9 +55,6 @@ class LoginContent extends StatelessWidget {
 }
 
 // ── Hero Section ─────────────────────────────────────────
-// ANTES: Image.asset('assets/img/jaku_logo_01.png', height: 450)
-//        → sin fondo, altura fija, sin SafeArea
-// AHORA: Container verde que ocupa 42% de la pantalla con la imagen centrada
 class _HeroSection extends StatelessWidget {
   final double height;
   const _HeroSection({required this.height});
@@ -82,7 +65,6 @@ class _HeroSection extends StatelessWidget {
       width: double.infinity,
       height: height,
       color: kPrimary,
-      // Extiende el color detrás de la status bar
       child: SafeArea(
         bottom: false,
         child: Center(
@@ -98,8 +80,6 @@ class _HeroSection extends StatelessWidget {
 }
 
 // ── App Badge ────────────────────────────────────────────
-// ANTES: Container con solo Image.asset alineado a la izquierda
-// AHORA: Fila con logo redondeado + texto "Jaku 2.0"
 class _AppBadge extends StatelessWidget {
   const _AppBadge();
 
@@ -129,8 +109,6 @@ class _AppBadge extends StatelessWidget {
 }
 
 // ── Headline ─────────────────────────────────────────────
-// ANTES: Text('Recorre la ciudad a tu ritmo', ...) → todo el mismo color
-// AHORA: RichText con "ritmo!" en color verde
 class _Headline extends StatelessWidget {
   const _Headline();
 
@@ -152,10 +130,6 @@ class _Headline extends StatelessWidget {
 }
 
 // ── Botón Teléfono ───────────────────────────────────────
-// ANTES: padding: EdgeInsets.symmetric(horizontal: 75, vertical: 15)
-//        → ancho variable, no ocupa todo el espacio
-//        foregroundColor: negro → texto negro sobre verde (ilegible)
-// AHORA: SizedBox ancho completo + texto blanco
 class _PhoneButton extends StatelessWidget {
   const _PhoneButton();
 
@@ -165,10 +139,11 @@ class _PhoneButton extends StatelessWidget {
       width: double.infinity,
       height: 52,
       child: ElevatedButton(
-        onPressed: () {},
+        // CORRECCIÓN: Navigator.push → context.push('/home')
+        onPressed: () => context.push('/home'),
         style: ElevatedButton.styleFrom(
           backgroundColor: kPrimary,
-          foregroundColor: const Color.fromARGB(255, 0, 0, 0), // CORRECCIÓN: negro → blanco
+          foregroundColor: Colors.white,
           elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
@@ -182,9 +157,6 @@ class _PhoneButton extends StatelessWidget {
 }
 
 // ── Botón Google ─────────────────────────────────────────
-// ANTES: backgroundColor: Color.fromARGB(255, 164, 164, 164) → gris oscuro
-//        sin ícono de Google, padding fijo
-// AHORA: color #F3F4F6, ancho completo, ícono G con CustomPainter
 class _GoogleButton extends StatelessWidget {
   const _GoogleButton();
 
@@ -196,7 +168,7 @@ class _GoogleButton extends StatelessWidget {
       child: OutlinedButton(
         onPressed: () {},
         style: OutlinedButton.styleFrom(
-          backgroundColor: const Color(0xFFA3A3A3), // CORRECCIÓN: gris oscuro → #F3F4F6
+          backgroundColor: const Color(0xFFF3F4F6),
           foregroundColor: kTextDark,
           side: BorderSide.none,
           elevation: 0,
@@ -205,7 +177,6 @@ class _GoogleButton extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // CORRECCIÓN: ícono G que faltaba
             SizedBox(width: 30, height: 30, child: Image.asset('assets/img/google_icon.png', fit: BoxFit.contain)),
             const SizedBox(width: 10),
             const Text(
@@ -220,8 +191,6 @@ class _GoogleButton extends StatelessWidget {
 }
 
 // ── Footer Legal ─────────────────────────────────────────
-// ANTES: no existía
-// AHORA: texto con links a Términos y Políticas
 class _LegalFooter extends StatelessWidget {
   const _LegalFooter();
 
