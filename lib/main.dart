@@ -15,7 +15,6 @@ class MyApp extends StatelessWidget {
       title: 'App Prueba',
       theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple), useMaterial3: true),
 
-      // CORRECCIÓN: delegates obligatorios para que TextField y otros
       // widgets de Material encuentren MaterialLocalizations
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,

@@ -1,5 +1,12 @@
 // ignore: file_names
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
+import 'package:app_prueba/src/presentation/pages/auth/code/code_page.dart';
+// database removed: saving form to text file instead
 
 // ─────────────────────────────────────────────
 //  PALETA
@@ -52,6 +59,50 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   // País seleccionado por defecto: Bolivia
   _Country _selected = _kCountries.first;
+  File? _avatarFile;
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // No cargar avatar guardado, siempre usar el avatar por defecto
+    // Los campos de texto comienzan vacíos por defecto
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    super.dispose();
+  }
+
+  Future<Directory> _getAvatarDirectory() async {
+    final appDir = await getApplicationDocumentsDirectory();
+    final dir = Directory(path.join(appDir.path, 'assets', 'avatar'));
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return dir;
+  }
+
+  Future<void> _pickAvatar() async {
+    final result = await FilePicker.platform.pickFiles(type: FileType.image, allowMultiple: false);
+    if (result == null || result.files.isEmpty || result.files.single.path == null) {
+      return;
+    }
+
+    final pickedFile = File(result.files.single.path!);
+    final dir = await _getAvatarDirectory();
+    final fileName = 'avatar${path.extension(pickedFile.path)}';
+    final savedFile = File(path.join(dir.path, fileName));
+
+    await pickedFile.copy(savedFile.path);
+    setState(() => _avatarFile = savedFile);
+  }
 
   // Abre el BottomSheet con buscador de países
   void _openCountryPicker() {
@@ -67,6 +118,146 @@ class _HomePageState extends State<HomePage> {
         },
       ),
     );
+  }
+
+  Future<void> _onSend() async {
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final phone = _phoneController.text.trim();
+
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Por favor ingresa tu nombre')));
+      return;
+    }
+    if (email.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Por favor ingresa tu correo')));
+      return;
+    }
+    if (!email.contains('@')) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Correo inválido')));
+      return;
+    }
+    if (phone.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Por favor ingresa tu celular')));
+      return;
+    }
+
+    final row = {'name': name, 'email': email, 'phone': phone, 'avatar': _avatarFile?.path};
+
+    setState(() => _saving = true);
+    try {
+      // Guardar en archivo de texto dentro del directorio de documentos de la app
+      final saveDir = Directory(path.join(Directory.current.path, 'lib', 'db', 'prueba'));
+      if (!await saveDir.exists()) await saveDir.create(recursive: true);
+      // Use phone as unique identifier (digits only)
+      final sanitizedPhone = phone.replaceAll(RegExp(r'\D'), '');
+      final id = sanitizedPhone.isNotEmpty ? sanitizedPhone : DateTime.now().millisecondsSinceEpoch.toString();
+
+      final txtFile = File(path.join(saveDir.path, '$id.txt'));
+
+      // If file exists, ask for confirmation before overwriting and create a backup
+      if (await txtFile.exists()) {
+        if (!mounted) return;
+
+        final prefFile = File(path.join(saveDir.path, 'prefs.txt'));
+        bool alwaysOverwrite = false;
+        if (await prefFile.exists()) {
+          final prefContent = await prefFile.readAsString();
+          alwaysOverwrite = prefContent.trim() == 'always_overwrite=true';
+        }
+
+        bool proceed = true;
+        bool rememberChoice = false;
+
+        if (!alwaysOverwrite) {
+          final res = await showDialog<bool>(
+            context: context,
+            builder: (ctx) {
+              return StatefulBuilder(
+                builder: (c, setStateDialog) {
+                  return AlertDialog(
+                    title: const Text('Sobrescribir datos'),
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Ya existe un registro para $phone. ¿Deseas sobrescribirlo?'),
+                        const SizedBox(height: 8),
+                        CheckboxListTile(
+                          value: rememberChoice,
+                          onChanged: (v) => setStateDialog(() => rememberChoice = v ?? false),
+                          title: const Text('No preguntar de nuevo'),
+                          controlAffinity: ListTileControlAffinity.leading,
+                        ),
+                      ],
+                    ),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+                      TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Sobrescribir')),
+                    ],
+                  );
+                },
+              );
+            },
+          );
+          proceed = res ?? false;
+          if (!proceed) {
+            setState(() => _saving = false);
+            return;
+          }
+        }
+
+        if (rememberChoice) {
+          await prefFile.writeAsString('always_overwrite=true');
+        }
+
+        // create backup copy
+        final backupName = '${id}_backup_${DateTime.now().millisecondsSinceEpoch}.txt';
+        final backupFile = File(path.join(saveDir.path, backupName));
+        await txtFile.copy(backupFile.path);
+      }
+
+      // If avatar selected, copy/overwrite with a name based on phone id, backing up existing
+      String savedAvatarPath = '';
+      if (_avatarFile != null && await _avatarFile!.exists()) {
+        final ext = path.extension(_avatarFile!.path);
+        final avatarName = '${id}_avatar$ext';
+        final avatarDest = File(path.join(saveDir.path, avatarName));
+        if (await avatarDest.exists()) {
+          final avatarBackup = File(
+            path.join(saveDir.path, '${id}_avatar_backup_${DateTime.now().millisecondsSinceEpoch}$ext'),
+          );
+          await avatarDest.copy(avatarBackup.path);
+          await avatarDest.delete();
+        }
+        await _avatarFile!.copy(avatarDest.path);
+        savedAvatarPath = avatarDest.path;
+      }
+
+      final contents = 'name:${row['name']}\nemail:${row['email']}\nphone:${row['phone']}\navatar:${savedAvatarPath}\n';
+      await txtFile.writeAsString(contents);
+
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Datos guardados')));
+
+      // Navigate to CodePage and clear form when returning
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => CodePage(phone: phone)));
+
+      // Clear form fields and avatar after returning from CodePage
+      if (mounted) {
+        setState(() {
+          _nameController.clear();
+          _emailController.clear();
+          _phoneController.clear();
+          _avatarFile = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _saving = false);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Error al guardar los datos')));
+      }
+    }
   }
 
   @override
@@ -94,24 +285,23 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 28),
 
               // ── Avatar ──
-              const _AvatarPicker(),
-              const SizedBox(height: 32),
+              _AvatarPicker(avatarFile: _avatarFile, onPlusTap: _pickAvatar),
+              const SizedBox(height: 48),
 
               // ── Campo Nombre ──
-              const _InputField(hint: 'Nombre'),
-              const SizedBox(height: 12),
+              _InputField(hint: 'Nombre', controller: _nameController),
+              const SizedBox(height: 16),
 
               // ── Campo Correo ──
-              const _InputField(hint: 'Correo electrónico'),
-              const SizedBox(height: 12),
+              _InputField(hint: 'Correo electrónico', controller: _emailController),
+              const SizedBox(height: 16),
 
               // ── Fila: selector país + campo teléfono ──
-              _PhoneRow(selected: _selected, onTap: _openCountryPicker),
-              const SizedBox(height: 40),
+              _PhoneRow(selected: _selected, onTap: _openCountryPicker, controller: _phoneController),
+              const SizedBox(height: 48),
 
-              // ── Botón Enviar código (solo UI) ──
-              const _SendButton(),
-              const SizedBox(height: 24),
+              // ── Botón Enviar código (salva datos y navega) ──
+              _SendButton(onPressed: _onSend, isLoading: _saving),
             ],
           ),
         ),
@@ -140,31 +330,42 @@ class _BackButton extends StatelessWidget {
 //  AVATAR CON BOTÓN "+"
 // ─────────────────────────────────────────────
 class _AvatarPicker extends StatelessWidget {
-  const _AvatarPicker();
+  final File? avatarFile;
+  final VoidCallback onPlusTap;
+
+  const _AvatarPicker({required this.avatarFile, required this.onPlusTap});
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 100,
-      height: 100,
+      width: 140,
+      height: 140,
       child: Stack(
         children: [
           Container(
-            width: 100,
-            height: 100,
+            width: 140,
+            height: 140,
             decoration: const BoxDecoration(color: kIconBg, shape: BoxShape.circle),
-            padding: const EdgeInsets.all(14),
-            child: Image.asset('assets/img/user_01_icon.png', fit: BoxFit.contain, color: kPrimary),
+            child: ClipOval(
+              child: avatarFile?.existsSync() == true
+                  ? Image.file(avatarFile!, width: 140, height: 140, fit: BoxFit.cover)
+                  : const Center(
+                      child: Padding(padding: EdgeInsets.all(20), child: ImageAssetIcon()),
+                    ),
+            ),
           ),
           Positioned(
             bottom: 0,
             right: 0,
-            child: Container(
-              width: 28,
-              height: 28,
-              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-              padding: const EdgeInsets.all(2),
-              child: Image.asset('assets/img/plus_icon.png', fit: BoxFit.contain, color: kPrimary),
+            child: GestureDetector(
+              onTap: onPlusTap,
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                padding: const EdgeInsets.all(4),
+                child: Image.asset('assets/img/plus_icon.png', fit: BoxFit.contain, color: kPrimary),
+              ),
             ),
           ),
         ],
@@ -173,16 +374,28 @@ class _AvatarPicker extends StatelessWidget {
   }
 }
 
+class ImageAssetIcon extends StatelessWidget {
+  const ImageAssetIcon({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Image.asset('assets/img/user_01_icon.png', fit: BoxFit.contain, width: 100, height: 100);
+  }
+}
+
 // ─────────────────────────────────────────────
 //  CAMPO DE TEXTO GENÉRICO
 // ─────────────────────────────────────────────
 class _InputField extends StatelessWidget {
   final String hint;
-  const _InputField({required this.hint});
+  final TextEditingController? controller;
+
+  const _InputField({required this.hint, this.controller});
 
   @override
   Widget build(BuildContext context) {
     return TextField(
+      controller: controller,
       decoration: InputDecoration(
         hintText: hint,
         hintStyle: const TextStyle(color: kTextHint, fontSize: 14),
@@ -207,7 +420,9 @@ class _PhoneRow extends StatelessWidget {
   final _Country selected;
   final VoidCallback onTap;
 
-  const _PhoneRow({required this.selected, required this.onTap});
+  final TextEditingController? controller;
+
+  const _PhoneRow({required this.selected, required this.onTap, this.controller});
 
   @override
   Widget build(BuildContext context) {
@@ -244,6 +459,7 @@ class _PhoneRow extends StatelessWidget {
         // ── Campo número ──
         Expanded(
           child: TextField(
+            controller: controller,
             keyboardType: TextInputType.phone,
             decoration: InputDecoration(
               filled: true,
@@ -371,7 +587,10 @@ class _CountryPickerSheetState extends State<_CountryPickerSheet> {
 //  BOTÓN ENVIAR CÓDIGO  (solo UI)
 // ─────────────────────────────────────────────
 class _SendButton extends StatelessWidget {
-  const _SendButton();
+  final VoidCallback onPressed;
+  final bool isLoading;
+
+  const _SendButton({required this.onPressed, this.isLoading = false});
 
   @override
   Widget build(BuildContext context) {
@@ -379,17 +598,23 @@ class _SendButton extends StatelessWidget {
       width: double.infinity,
       height: 54,
       child: ElevatedButton(
-        onPressed: () {},
+        onPressed: isLoading ? null : onPressed,
         style: ElevatedButton.styleFrom(
           backgroundColor: kPrimary,
           foregroundColor: Colors.white,
           elevation: 0,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         ),
-        child: const Text(
-          'Enviar código',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: 0.2),
-        ),
+        child: isLoading
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+              )
+            : const Text(
+                'Enviar código',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: 0.2),
+              ),
       ),
     );
   }

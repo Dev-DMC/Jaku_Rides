@@ -1,3 +1,4 @@
+// ignore: file_names
 import 'package:app_prueba/src/presentation/pages/auth/login/login_page.dart';
 import 'package:app_prueba/src/presentation/pages/home/HomePage.dart';
 import 'package:go_router/go_router.dart';
